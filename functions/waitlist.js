@@ -77,9 +77,16 @@ async function fillWaitlistForDate(db, dateIso, { privateKey, fetchFn = fetch, n
   let filled = 0;
 
   for (const w of pending) {
-    const svc = services[w.serviceId]; if (!svc) continue;
     const dayBookings = (await db.collection('bookings').where('rawDate', '==', dateIso).get()).docs.map(d => d.data());
-    if (w.clientId && dayBookings.some(b => b.clientId === w.clientId && b.status !== 'cancelada')) continue;
+    // O cliente já tem marcação neste dia (da lista de espera ou feita entretanto) → os outros pedidos dele ficam resolvidos
+    if (w.clientId && dayBookings.some(b => b.clientId === w.clientId && b.status !== 'cancelada')) {
+      await db.runTransaction(async tx => {
+        const cur = await tx.get(w.ref);
+        if (cur.exists && cur.data().status === 'pendente') tx.update(w.ref, { status: 'resolvido', resolvedAt: Date.now(), resolvedBy: 'auto' });
+      });
+      continue;
+    }
+    const svc = services[w.serviceId]; if (!svc) continue;
     const busy = new Set((await db.collection('busy_slots').where('date', '==', dateIso).get()).docs.map(d => { const x = d.data(); return x.barberId + '_' + x.time; }));
     const cands = barbers.filter(b => !b.noWaitlist && (!w.barberId || b.id === w.barberId));
     const times = [...w.preferredTimes].sort((a, b) => toMin(a) - toMin(b));
