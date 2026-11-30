@@ -2527,8 +2527,9 @@ function checkWaitlistBanner() {
   }
 
   banner.classList.add('show');
-  wlOk.classList.remove('show');
-  wlForm.style.display = 'block';
+  const alreadyWaiting = (DB.waitlist||[]).some(w => w.clientId === currentUser?.id && w.date === bState.date && w.status === 'pendente');
+  wlOk.classList.toggle('show', alreadyWaiting);
+  wlForm.style.display = alreadyWaiting ? 'none' : 'block';
 
   if (wlTitle) wlTitle.textContent = anyAvailable ? '⏳ Não encontrou o horário ideal?' : '⏳ Agenda Completa';
   if (wlDesc)  wlDesc.innerHTML = anyAvailable
@@ -2586,6 +2587,14 @@ function joinWaitlist() {
   if (!tel) { alert('Por favor introduza o seu telemóvel.'); return; }
   const preferredTimes = getWaitlistSelectedTimes();
   if (!preferredTimes.length) { alert('Por favor seleccione pelo menos um horário de preferência.'); return; }
+
+  // Already waiting for this day → don't create a duplicate request
+  if ((DB.waitlist||[]).some(w => w.clientId === currentUser.id && w.date === bState.date && w.status === 'pendente')) {
+    document.getElementById('waitlist-form').style.display = 'none';
+    document.getElementById('waitlist-ok').classList.add('show');
+    alert('Já está na lista de espera para este dia. Assim que houver vaga num dos horários que escolheu, fica marcado automaticamente.');
+    return;
+  }
 
   const noPref = bState.clientPreference==='sem';
   const selfClientWl = DB.clients.find(c => c.id === currentUser.id);
@@ -4823,8 +4832,13 @@ async function autoFillWaitlist() {
       .filter(w => w.status === 'pendente' && w.date && w.date >= today && w.preferredTimes && w.preferredTimes.length)
       .sort((a, b) => (ptDateToIso(a.requestedAt)||'9999').localeCompare(ptDateToIso(b.requestedAt)||'9999') || String(a.id).localeCompare(String(b.id)));  // quem pediu primeiro
     for (const w of pending) {
-      // Already has a booking that day (e.g. took another time meanwhile) → leave it for the admin
-      if (w.clientId && DB.bookings.some(b => b.clientId === w.clientId && b.rawDate === w.date && b.status !== 'cancelada')) continue;
+      if (w.status !== 'pendente') continue;  // resolved earlier in this same run
+      // Already has a booking that day (from the waitlist or booked meanwhile) → nothing left to wait for
+      if (w.clientId && DB.bookings.some(b => b.clientId === w.clientId && b.rawDate === w.date && b.status !== 'cancelada')) {
+        w.status = 'resolvido';
+        await fsUpdate('waitlist', w.id, { status: 'resolvido', resolvedAt: Date.now(), resolvedBy: 'painel' }).catch(e => console.warn(e));
+        continue;
+      }
       const svc = DB.services.find(x => x.id === w.serviceId);
       if (!svc) continue;
       const [y, m, d] = w.date.split('-').map(Number);
@@ -4852,6 +4866,7 @@ async function autoFillWaitlist() {
           catch (e) { console.warn('Lista de espera: marcação automática falhou:', e); }
           if (!ok) { invalidateBusy(br.id, w.date); continue; }
           w.status = 'resolvido';  // already saved by the transaction
+          DB.bookings.push(booking);  // so this client's other requests for the day see it straight away
           invalidateBusy(br.id, w.date);
           addNotif('marcacao', '✅ Vaga preenchida automaticamente',
             `${w.clientName} foi movido da lista de espera para ${booking.date} às ${time} (${svc.name} com ${br.name}).`,
