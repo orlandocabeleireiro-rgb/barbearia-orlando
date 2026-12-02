@@ -1683,11 +1683,13 @@
     <input type="hidden" id="mb-id">
     <div class="mf" style="position:relative">
       <label>Cliente</label>
+      <input type="hidden" id="mb-client-id">
       <input type="text" id="mb-client" placeholder="Nome ou nº de telemóvel do cliente" autocomplete="off"
-             oninput="renderClientSuggestions(this.value)"
+             oninput="setBookingClient(null);renderClientSuggestions(this.value)"
              onfocus="renderClientSuggestions(this.value)"
              onblur="setTimeout(()=>hideClientSuggestions(),150)">
       <div id="mb-client-suggestions" style="display:none;position:absolute;left:0;right:0;top:100%;margin-top:4px;background:var(--card);border:1px solid var(--border);border-radius:8px;max-height:220px;overflow-y:auto;z-index:50;box-shadow:0 8px 24px rgba(0,0,0,.4)"></div>
+      <div id="mb-client-link" style="font-size:11.5px;margin-top:6px;margin-bottom:4px;color:var(--muted)"></div>
     </div>
     <div class="mf"><label>Serviço</label><select id="mb-service"></select></div>
     <div class="mf"><label>Barbeiro</label><select id="mb-barber"></select></div>
@@ -4548,16 +4550,35 @@ function renderClientSuggestions(typed) {
   if (!matches.length) { box.style.display='none'; box.innerHTML=''; return; }
 
   box.innerHTML = matches.map(c => {
-    const fullName = (c.nome+' '+c.apelido).trim().replace(/'/g,"\\'");
     return `<div style="padding:10px 14px;font-size:13px;cursor:pointer;border-bottom:1px solid var(--border)"
-      onmousedown="selectClientSuggestion('${fullName}')">${c.nome} ${c.apelido}${c.tel?` <span style="color:var(--muted);font-size:11px">· ${c.tel}</span>`:''}</div>`;
+      onmousedown="selectClientSuggestion('${c.id}')">${c.nome} ${c.apelido}${c.tel?` <span style="color:var(--muted);font-size:11px">· ${c.tel}</span>`:''}</div>`;
   }).join('');
   box.style.display = 'block';
 }
-function selectClientSuggestion(name) {
+function selectClientSuggestion(clientId) {
+  const c = DB.clients.find(x => x.id === clientId);
   const mc = document.getElementById('mb-client');
-  if (mc) mc.value = name;
+  if (mc && c) mc.value = (c.nome+' '+(c.apelido||'')).trim();
+  setBookingClient(c ? c.id : null);
   hideClientSuggestions();
+}
+
+// The booking is only linked to a client's record when the admin picks them
+// from the suggestions (or it already was, when editing). Typing a name that
+// happens to match a registered client does NOT link it — there can be two
+// different people with the same name.
+function setBookingClient(clientId) {
+  const idEl = document.getElementById('mb-client-id');
+  if (idEl) idEl.value = clientId || '';
+  const info = document.getElementById('mb-client-link');
+  if (!info) return;
+  const c = clientId ? DB.clients.find(x => x.id === clientId) : null;
+  if (c) {
+    info.innerHTML = '🔗 Ligado à ficha de <strong style="color:var(--cream)">' + c.nome + ' ' + (c.apelido||'') + '</strong>' + (c.tel ? ' · ' + c.tel : '');
+  } else {
+    const typed = (document.getElementById('mb-client')?.value || '').trim();
+    info.textContent = typed ? 'Cliente sem ficha na app (para ligar a um cliente registado, escolha-o na lista)' : '';
+  }
 }
 function hideClientSuggestions() {
   const box = document.getElementById('mb-client-suggestions');
@@ -4571,6 +4592,7 @@ function showModalErr(id, msg) { const e=document.getElementById(id); if(!e) ret
 function populateModalSelects() {
   const mc=document.getElementById('mb-client');
   mc.value='';
+  setBookingClient(null);
   hideClientSuggestions();
   const ms=document.getElementById('mb-service');
   ms.innerHTML=DB.services.map(s=>`<option value="${s.id}" data-price="${s.price}">${s.icon} ${s.name} (€${fmt(s.price)})</option>`).join('');
@@ -4677,6 +4699,7 @@ function editBooking(id) {
   // Set client - just fill the text field with the client's name
   const mcEl=document.getElementById('mb-client');
   mcEl.value = b.clientName || '';
+  setBookingClient(b.clientId && DB.clients.some(c => c.id === b.clientId) ? b.clientId : null);
 
   // Set service - match by serviceId or by name
   const msEl=document.getElementById('mb-service');
@@ -4711,11 +4734,11 @@ async function saveBooking() {
   const recur=v('mb-recur'), recurEnd=v('mb-recur-end');
   const clientPreference=v('mb-pref')||'sem';
 
-  // Resolve client: match typed text against registered clients, else treat as a manual name
+  // Client: linked to a record only if picked from the suggestions (see setBookingClient)
   if (!clientText) { showModalErr('modal-booking-err','Escreva o nome do cliente.'); return; }
   let clientId=null, clientName=clientText;
-  const matchedClient = DB.clients.find(c => (c.nome+' '+c.apelido).trim().toLowerCase() === clientText.toLowerCase());
-  if (matchedClient) { clientId=matchedClient.id; clientName=matchedClient.nome+' '+matchedClient.apelido; }
+  const linkedClient = DB.clients.find(c => c.id === v('mb-client-id'));
+  if (linkedClient) { clientId=linkedClient.id; clientName=(linkedClient.nome+' '+(linkedClient.apelido||'')).trim(); }
 
   if (!serviceId||!barberId||!rawDate||!time) { showModalErr('modal-booking-err','Preencha todos os campos.'); return; }
   if (!id && isPastDay(new Date(rawDate+'T12:00:00'))) { showModalErr('modal-booking-err','Não é possível criar uma marcação num dia que já passou.'); return; }
