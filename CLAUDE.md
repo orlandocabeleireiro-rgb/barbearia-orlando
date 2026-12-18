@@ -51,7 +51,7 @@ O objeto `DB` (`clients`, `bookings`, `admins`, `waitlist`, `services`, `barbers
 | `bookings` | marcações | `rawDate` (AAAA-MM-DD), `time`, `serviceId`, `barberId`, `status` (`confirmada`, `pendente`, `cancelada`, `faltou`), `clientPreference` (`com`/`sem`), `bookedVia` (`client`/`admin`), `paymentMethod`, `recur`/`recurGroup` |
 | `busy_slots` | horários ocupados, **sem dados pessoais** | id = `barberId_data_hora`. É isto que os clientes leem para ver a disponibilidade |
 | `waitlist` | lista de espera | `preferredTimes[]`, `status` (`pendente`/`resolvido`) |
-| `closures` | horários fechados | `barberId` (ou `'all'`), intervalo de datas, `weekdays[]` opcional, horas opcionais (sem horas = dia inteiro) |
+| `closures` | horários fechados | `barberId` (ou `'all'`), intervalo de datas, `weekdays[]` opcional, horas opcionais (sem horas = dia inteiro), `reopened[]` (`{barberId, date, time}`; `time` null = dia inteiro) com as exceções reabertas |
 | `extra_hours` | horário extra fora do normal | `barberId`, datas, `timeStart`/`timeEnd` |
 | `services` / `barbers` | catálogo | são criados com valores por omissão se a coleção estiver vazia (`seedIfEmpty`) |
 | `notifications` | notificações do sino | `forClientId`, `adminOnly`, `read`, `createdAtMs` |
@@ -77,6 +77,7 @@ Os clientes só leem os seus próprios `clients/bookings/waitlist/notifications`
 - **Cliente numa marcação do painel** (`setBookingClient`, campo escondido `mb-client-id`): a marcação só fica ligada à ficha de um cliente (`clientId`) se o admin o escolher na lista de sugestões, ou se já estava ligada ao editar. Escrever um nome igual ao de um cliente registado não liga (pode haver dois com o mesmo nome). Por baixo do campo aparece "🔗 Ligado à ficha de …" ou "Cliente sem ficha na app".
 - **Quem marcou** (`bookedByLabel`): coluna "Marcado por" na lista de Marcações (só aí, não na agenda). Mostra "Cliente (app)" (`bookedVia:'client'`), "Lista de espera" (`fromWaitlist`), o nome do admin (`createdBy`, gravado nas marcações do painel desde esta versão) ou "Admin" nas antigas.
 - **Tema de Natal** (só com `data-theme="natal"`, tudo por CSS): coroa de azevinho (`natal-coroa.svg`) à volta do logótipo (`.logo-frame`), luzinhas a piscar no topo (`renderXmasLights`) uma árvore de Natal ao lado do título "Marcação Confirmada!" (`.confirm-title-row`) (`.xmas-tree`, `natal-arvore.svg`) e a mensagem de Boas Festas (`.xmas-message`, texto de `settings.themeMessage` ou `DEFAULT_XMAS_MESSAGE`) no ecrã de entrada e no do cliente. Com outro tema ou sem tema, nada disto aparece.
+- **Horários fechados na agenda:** tocar numa célula fechada abre `openClosureActions` com 3 opções: "Abrir só este horário", "Abrir este dia inteiro" (só se o fecho tiver mais de um horário nesse dia) e "Editar o fecho todo". Abrir não apaga o fecho: acrescenta uma entrada a `reopened` (para o barbeiro da célula, mesmo num fecho de todos). `getClosureInfo` (site) e `isClosed` (`functions/waitlist.js`) ignoram essas entradas. No formulário de edição aparecem os "Horários reabertos", com ✕ para voltar a fechar.
 - **Permissões:** um `manager` só vê os separadores incluídos em `permissions` (`applyAdminPermissions`). Um `superadmin` vê tudo.
 
 ## Preferências do Orlando
