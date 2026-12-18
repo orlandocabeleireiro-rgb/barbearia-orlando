@@ -1928,6 +1928,11 @@
       <div class="mf"><label>Hora Fim</label><select id="mcl-time-end"></select></div>
     </div>
     <div class="mf"><label>Motivo (opcional)</label><input type="text" id="mcl-reason" placeholder="Ex: Férias, consulta médica..."></div>
+    <div class="mf" id="mcl-reopened-wrap" style="display:none">
+      <label>Horários reabertos</label>
+      <div id="mcl-reopened" style="display:flex;flex-direction:column;gap:6px"></div>
+      <div style="font-size:11px;color:var(--muted);margin-top:6px">Carregue em ✕ para voltar a fechar. Só fica gravado ao carregar em Guardar.</div>
+    </div>
     <div class="modal-actions">
       <button class="btn-cancel" id="mcl-delete-btn" style="display:none;margin-right:auto;color:#ff8a8a;border-color:rgba(224,92,92,.4)" onclick="deleteClosureFromModal()">Apagar</button>
       <button class="btn-cancel" onclick="closeModal('modal-closure')">Cancelar</button>
@@ -1962,6 +1967,23 @@
 </div>
 
 <!-- Confirm delete -->
+<!-- Closed slot clicked in the agenda: open one slot / one day, or edit all -->
+<div class="modal-bg" id="modal-closure-actions">
+  <div class="modal" style="max-width:380px;text-align:center">
+    <div style="font-size:2.2rem;margin-bottom:10px">🔒</div>
+    <h2 class="modal-title" style="font-size:1.3rem">Horário Fechado</h2>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:6px" id="cla-info"></p>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:18px" id="cla-range"></p>
+    <div class="modal-err" id="cla-err"></div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <button class="btn-save" id="cla-slot-btn" onclick="reopenFromActions(false)">🔓 Abrir só este horário</button>
+      <button class="btn-cancel" id="cla-day-btn" onclick="reopenFromActions(true)">🔓 Abrir este dia inteiro</button>
+      <button class="btn-cancel" onclick="editClosureFromActions()">✏️ Editar o fecho todo</button>
+      <button class="btn-cancel" style="border:none" onclick="closeModal('modal-closure-actions')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="modal-confirm">
   <div class="modal" style="max-width:360px;text-align:center">
     <div style="font-size:2.4rem;margin-bottom:14px">🗑️</div>
@@ -2914,6 +2936,7 @@ function renderAgenda() {
       } else if (closure) {
         gridHtml += '<div class="agenda-cell closed-slot"'
           + ' data-closure-id="' + closure.id + '"'
+          + ' data-barber-id="' + br.id + '" data-date="' + dateStr + '" data-time="' + slot + '"'
           + ' title="Fechado' + (closure.reason ? ': ' + closure.reason.replace(/"/g,'') : '') + '">';
       } else if (continuationBooking) {
         const contPrefClass = continuationBooking.clientPreference==='com' ? 'pref-com' : 'pref-sem';
@@ -3010,11 +3033,11 @@ function renderAgenda() {
     });
   });
 
-  // Closed cells: click to edit that closure entry
+  // Closed cells: choose to open just this slot, this day, or edit the whole closure
   grid.querySelectorAll('.agenda-cell.closed-slot[data-closure-id]').forEach(function(cell) {
     cell.addEventListener('click', function() {
-      const closureId = cell.getAttribute('data-closure-id');
-      editClosure(closureId);
+      openClosureActions(cell.getAttribute('data-closure-id'), cell.getAttribute('data-barber-id'),
+        cell.getAttribute('data-date'), cell.getAttribute('data-time'));
     });
   });
 }
@@ -4016,6 +4039,8 @@ function editClosure(id) {
   });
 
   document.getElementById('mcl-reason').value = cl.reason || '';
+  clReopenedDraft = (cl.reopened||[]).map(r => ({...r}));
+  renderReopenedDraft();
   document.getElementById('mcl-delete-btn').style.display = 'inline-block';
   clearModalErr('modal-closure-err');
   document.getElementById('modal-closure')?.classList.add('open');
@@ -4055,6 +4080,81 @@ async function quickCloseSlot() {
   renderClosuresTable();
 }
 
+// ── Open one slot / one day of a closure (from a closed cell in the agenda) ──
+let clReopenedDraft = [];   // reopened entries being edited in the closure modal
+let claContext = null;      // {closureId, barberId, date, time} of the clicked cell
+
+function closureSlotsOnDay(cl, barberId, dateStr) {
+  return generateAllSlots().filter(t => getClosureInfo(barberId, dateStr, t)?.id === cl.id);
+}
+function closureBarberName(barberId) {
+  return barberId === 'all' ? 'Todos os Barbeiros' : (DB.barbers.find(b => b.id === barberId)?.name || 'Barbeiro');
+}
+function shortDatePt(dateStr) {
+  return new Date(dateStr + 'T12:00:00').toLocaleDateString('pt-PT', { weekday:'long', day:'numeric', month:'long' });
+}
+
+function openClosureActions(closureId, barberId, dateStr, time) {
+  const cl = DB.closures.find(c => c.id === closureId);
+  if (!cl) return;
+  if (!barberId || !dateStr || !time) { editClosure(closureId); return; }
+  claContext = { closureId, barberId, date: dateStr, time };
+  document.getElementById('cla-info').innerHTML =
+    '<b>' + closureBarberName(barberId) + '</b> · ' + shortDatePt(dateStr) + ' · <b>' + time + '</b>'
+    + (cl.reason ? '<br>' + cl.reason.replace(/[<>]/g, '') : '');
+  const period = cl.dateStart === cl.dateEnd ? cl.dateStart : (cl.dateStart + ' a ' + cl.dateEnd);
+  const hours = (cl.timeStart && cl.timeEnd) ? (cl.timeStart + '–' + cl.timeEnd) : 'dia inteiro';
+  document.getElementById('cla-range').textContent = 'Este fecho: ' + closureBarberName(cl.barberId) + ', ' + period + ', ' + hours;
+  document.getElementById('cla-day-btn').style.display = closureSlotsOnDay(cl, barberId, dateStr).length > 1 ? '' : 'none';
+  clearModalErr('cla-err');
+  document.getElementById('modal-closure-actions').classList.add('open');
+}
+
+async function reopenFromActions(wholeDay) {
+  const ctx = claContext;
+  const cl = ctx && DB.closures.find(c => c.id === ctx.closureId);
+  if (!cl) { closeModal('modal-closure-actions'); return; }
+  const entry = { barberId: ctx.barberId, date: ctx.date, time: wholeDay ? null : ctx.time };
+  // Opening the whole day replaces this barber's single-slot entries for that day
+  const before = cl.reopened || [];
+  const reopened = before.filter(r => !(wholeDay && r.date === ctx.date && r.barberId === ctx.barberId)).concat([entry]);
+  try {
+    await fsUpdate('closures', cl.id, { reopened });
+  } catch (e) {
+    showModalErr('cla-err', 'Não foi possível abrir o horário. Tente outra vez.');
+    return;
+  }
+  cl.reopened = reopened;
+  Object.keys(BUSY).forEach(k => delete BUSY[k]);
+  closeModal('modal-closure-actions');
+  renderClosuresTable();
+  renderAgenda();
+}
+
+function editClosureFromActions() {
+  const id = claContext?.closureId;
+  closeModal('modal-closure-actions');
+  if (id) editClosure(id);
+}
+
+function renderReopenedDraft() {
+  const wrap = document.getElementById('mcl-reopened-wrap');
+  const list = document.getElementById('mcl-reopened');
+  if (!wrap || !list) return;
+  wrap.style.display = clReopenedDraft.length ? 'block' : 'none';
+  const sorted = clReopenedDraft.map((r, i) => ({ r, i }))
+    .sort((a, b) => (a.r.date + (a.r.time || '')).localeCompare(b.r.date + (b.r.time || '')));
+  list.innerHTML = sorted.map(({ r, i }) =>
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;padding:6px 10px;border:1px solid var(--border);border-radius:6px">'
+    + '<span>' + closureBarberName(r.barberId) + ' · ' + shortDatePt(r.date) + ' · ' + (r.time || 'dia inteiro') + '</span>'
+    + '<button type="button" class="btn-sm btn-del" onclick="removeReopenedDraft(' + i + ')" title="Voltar a fechar">✕</button></div>'
+  ).join('');
+}
+function removeReopenedDraft(i) {
+  clReopenedDraft.splice(i, 1);
+  renderReopenedDraft();
+}
+
 async function saveClosure() {
   const id       = v('mcl-id');
   const barberId = v('mcl-barber');
@@ -4073,7 +4173,8 @@ async function saveClosure() {
     if (timeEnd <= timeStart) { showModalErr('modal-closure-err','A hora de fim tem de ser depois da hora de início.'); return; }
   }
 
-  const data = { barberId, dateStart, dateEnd, timeStart, timeEnd, reason, weekdays };
+  const data = { barberId, dateStart, dateEnd, timeStart, timeEnd, reason, weekdays,
+    reopened: id ? clReopenedDraft.filter(r => r.date >= dateStart && r.date <= dateEnd) : [] };
 
   if (id) {
     const cl = DB.closures.find(c=>c.id===id);
@@ -4111,12 +4212,14 @@ function renderClosuresTable() {
     const period = cl.dateStart===cl.dateEnd ? cl.dateStart : (cl.dateStart+' → '+cl.dateEnd);
     const horario = (cl.timeStart && cl.timeEnd) ? (cl.timeStart+'–'+cl.timeEnd) : 'Dia inteiro';
     const dias = (cl.weekdays && cl.weekdays.length) ? cl.weekdays.slice().sort().map(d=>WD_LABELS[d]).join(', ') : 'Todos';
+    const nReopened = (cl.reopened||[]).length;
+    const reopenedNote = nReopened ? `<div style="font-size:11px;color:var(--gold);margin-top:3px">🔓 ${nReopened} ${nReopened===1?'reabertura':'reaberturas'}</div>` : '';
     return `<tr>
       <td>${barberLabel}</td>
       <td>${cl.dateStart}</td>
       <td>${cl.dateEnd}</td>
       <td>${dias}</td>
-      <td>${horario}</td>
+      <td>${horario}${reopenedNote}</td>
       <td>${cl.reason||'—'}</td>
       <td><div class="btn-actions">
         <button class="btn-sm btn-edit" onclick="editClosure('${cl.id}')">Editar</button>
@@ -4496,6 +4599,8 @@ function openModal(type) {
     document.getElementById('mcl-reason').value = '';
     document.querySelectorAll('#mcl-weekdays input[type="checkbox"]').forEach(cb=>{ cb.checked=false; cb.closest('.wd-pill').classList.remove('active'); });
     document.getElementById('mcl-delete-btn').style.display='none';
+    clReopenedDraft = [];
+    renderReopenedDraft();
     clearModalErr('modal-closure-err');
     document.getElementById('modal-closure')?.classList.add('open');
   }
@@ -5320,9 +5425,20 @@ function getClosureInfo(barberId, dateStr, time) {
       const dow = new Date(dateStr+'T12:00:00').getDay();
       if (!cl.weekdays.includes(dow)) return false;
     }
+    if (isReopened(cl, barberId, dateStr, time)) return false;
     if (!cl.timeStart || !cl.timeEnd) return true; // whole day(s) closed
     return time >= cl.timeStart && time < cl.timeEnd;
   }) || null;
+}
+// A closure can have single days or single slots opened again by the admin
+// ("Abrir só este horário" / "Abrir este dia inteiro"), kept in
+// cl.reopened = [{barberId, date, time|null}]. time null = the whole day.
+// For a closure of 'all' barbers, each entry opens it only for that barber.
+function isReopened(cl, barberId, dateStr, time) {
+  return (cl.reopened||[]).some(r =>
+    r.date === dateStr &&
+    (r.barberId === barberId || r.barberId === 'all') &&
+    (!r.time || r.time === time));
 }
 function isClosed(barberId, dateStr, time) { return !!getClosureInfo(barberId, dateStr, time); }
 

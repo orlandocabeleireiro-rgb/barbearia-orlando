@@ -43,6 +43,7 @@ function isClosed(closures, barberId, dateStr, time) {   // igual a getClosureIn
       const dow = new Date(dateStr + 'T12:00:00Z').getUTCDay();
       if (!cl.weekdays.includes(dow)) return false;
     }
+    if ((cl.reopened || []).some(r => r.date === dateStr && (r.barberId === barberId || r.barberId === 'all') && (!r.time || r.time === time))) return false;
     if (!cl.timeStart || !cl.timeEnd) return true;
     return time >= cl.timeStart && time < cl.timeEnd;
   });
