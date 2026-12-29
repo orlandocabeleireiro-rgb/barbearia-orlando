@@ -24,7 +24,7 @@
   }
   /* ── Temas das festividades (escolhidos no admin, Visão Geral) ── */
   :root[data-theme="natal"]     { --gold:#E25555; --gold-light:#F08080; --gold-rgb:226,85,85; }
-  :root[data-theme="anonovo"]   { --gold:#D8DCE6; --gold-light:#F2F4F8; --gold-rgb:216,220,230; }
+  :root[data-theme="anonovo"]   { --gold:#E8C060; --gold-light:#FFE08A; --gold-rgb:232,192,96; }
   :root[data-theme="carnaval"]  { --gold:#B57BFF; --gold-light:#CFA6FF; --gold-rgb:181,123,255; }
   :root[data-theme="diadopai"]  { --gold:#5B9BE6; --gold-light:#8DBBF0; --gold-rgb:91,155,230; }
   :root[data-theme="pascoa"]    { --gold:#F4A6C0; --gold-light:#F8C6D6; --gold-rgb:244,166,192; }
@@ -62,6 +62,21 @@
   :root[data-theme="natal"] .xmas-tree { display:block; animation:treeIn .6s ease-out; }
   @keyframes treeIn { from { opacity:0; transform:translateY(8px) scale(.9); } to { opacity:1; transform:none; } }
   @media (prefers-reduced-motion: reduce) { :root[data-theme="natal"] .xmas-tree { animation:none; } }
+  /* Tema de Ano Novo: champanhe dourado */
+  :root[data-theme="anonovo"] body { background:radial-gradient(ellipse at top, #2a2210 0%, var(--black) 55%) fixed; }
+  :root[data-theme="anonovo"] .xmas-message:not(:empty) { display:block; background:linear-gradient(90deg, rgba(232,192,96,.18), rgba(216,220,230,.12)); border-color:rgba(232,192,96,.5); }
+  :root[data-theme="anonovo"] :is(.btn-full, .btn-primary, .auth-tab.active) { background:linear-gradient(135deg, #C9962F, #FFE08A, #C9962F); color:#1a1300; }
+  :root[data-theme="anonovo"] .auth-logo .logo-frame img { box-shadow:0 0 0 3px #E8C060, 0 0 28px 6px rgba(232,192,96,.45); }
+  .ny-title { display:none; text-align:center; margin:6px 0 4px; }
+  :root[data-theme="anonovo"] .ny-title { display:block; }
+  .ny-sub { display:block; font-size:12px; letter-spacing:5px; text-transform:uppercase; color:#E8C060; }
+  .ny-year { display:block; font-family:'Bebas Neue', Impact, sans-serif; font-size:54px; letter-spacing:6px; line-height:1.05;
+    background:linear-gradient(100deg, #B8862F 0%, #FFE9A0 35%, #E8C060 50%, #FFF6D0 62%, #B8862F 100%); background-size:200% 100%;
+    -webkit-background-clip:text; background-clip:text; color:transparent; animation:nyShine 3s linear infinite; filter:drop-shadow(0 2px 10px rgba(232,192,96,.45)); }
+  @keyframes nyShine { to { background-position:-200% 0; } }
+  .ny-glasses { display:none; flex-shrink:0; font-size:46px; line-height:1; pointer-events:none; }
+  :root[data-theme="anonovo"] .ny-glasses { display:block; animation:treeIn .6s ease-out; }
+  @media (prefers-reduced-motion: reduce) { .ny-year, :root[data-theme="anonovo"] .ny-glasses { animation:none; } }
   /* Natal com três cores: vermelho nos botões (--gold), dourado nos títulos, verde nos pormenores */
   :root[data-theme="natal"] { --xm-gold:#E6BE5A; --xm-green:#3FB35F; --xm-green-rgb:63,179,95; }
   :root[data-theme="natal"] :is(.logo, .auth-logo h2, .stat-val, .pending-title, .waitlist-banner h3, .gdpr-modal h3, .crop-modal h3, .mb-date-day, .svc-price, .mb-price, .time-lbl, .wl-section-lbl) { color:var(--xm-gold); }
@@ -661,9 +676,9 @@
 
     onSnapshot(doc(db,'settings','app'), snap => {
       const data = snap.exists() ? snap.data() : {};
-      DB.settings = { bookingsPaused: !!data.bookingsPaused, pauseMessage: data.pauseMessage || '', theme: data.theme || '', themeMessage: data.themeMessage || '' };
+      DB.settings = { bookingsPaused: !!data.bookingsPaused, pauseMessage: data.pauseMessage || '', theme: data.theme || '', themeMessage: data.themeMessage || '', themeMessageAnoNovo: data.themeMessageAnoNovo || '' };
+      if (typeof applyThemeMessage==='function') applyThemeMessage(DB.settings.themeMessage, DB.settings.themeMessageAnoNovo);
       if (typeof applyTheme==='function') applyTheme(DB.settings.theme);
-      if (typeof applyThemeMessage==='function') applyThemeMessage(DB.settings.themeMessage);
       if (window.currentUser?.isAdmin) { if (typeof syncPauseUI==='function') syncPauseUI(); }
       else if (typeof applyBookingPauseUI==='function') applyBookingPauseUI();
     }, err => console.warn('Settings listener error:', err.code));
@@ -1136,6 +1151,7 @@
   <div class="auth-box">
     <div class="auth-logo">
       <span class="logo-frame" style="display:block;width:160px;margin:0 auto 10px"><img src="logo.png" alt="Barbearia Orlando" style="width:160px;height:160px;object-fit:contain;border-radius:50%;display:block;"><span class="xmas-wreath"></span></span>
+      <div class="ny-title" aria-hidden="true"><span class="ny-sub">Feliz Ano Novo</span><span class="ny-year"></span></div>
       <h2>BARBEARIA ORLANDO</h2>
       <p>Entre ou crie a sua conta para agendar</p>
     </div>
@@ -1263,9 +1279,12 @@
         <div style="font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:14px">
           Muda as cores, o enfeite no topo e o efeito a cair, para todos os clientes e para o painel. Fica ativo até escolheres outro ou "Sem tema".
         </div>
-        <select id="theme-select" style="width:100%;margin-bottom:14px;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--cream);padding:11px 14px;font-size:14px;font-family:'Inter',sans-serif"></select>
-        <label style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:6px">Mensagem de Boas Festas (só no tema de Natal)</label>
-        <textarea id="theme-message" rows="2" style="width:100%;margin-bottom:14px;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px;color:var(--cream);font-family:'Inter',sans-serif;font-size:13px"></textarea>
+        <select id="theme-select" onchange="syncThemeMessageField()" style="width:100%;margin-bottom:14px;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--cream);padding:11px 14px;font-size:14px;font-family:'Inter',sans-serif"></select>
+        <div id="theme-message-wrap" style="display:none">
+        <label id="theme-message-label" style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:6px">Mensagem</label>
+        <textarea id="theme-message" rows="2" style="width:100%;margin-bottom:6px;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px;color:var(--cream);font-family:'Inter',sans-serif;font-size:13px"></textarea>
+        <div style="font-size:11px;color:var(--muted);line-height:1.5;margin-bottom:14px">Deixe vazio para usar o texto que aparece em cinzento. Escreva {ano} para o ano aparecer sozinho (ex.: "Feliz {ano}!").</div>
+        </div>
         <button class="btn-sm btn-add" onclick="saveTheme()">Guardar</button>
       </div>
     </div>
@@ -1618,6 +1637,7 @@
       <div class="confirm-title-row">
         <h1 class="confirm-title">Marcação Confirmada!</h1>
         <div class="xmas-tree" aria-hidden="true"></div>
+        <div class="ny-glasses" aria-hidden="true">🥂</div>
       </div>
       <p class="confirm-sub">A sua marcação foi registada com sucesso.<br>Até já, <strong id="conf-name">—</strong>!</p>
       <div class="confirm-detail">
@@ -2095,7 +2115,7 @@ const DB = {
   closures:  [],
   extraHours: [],
   busySlots: [],
-  settings:  { bookingsPaused: false, pauseMessage: '', theme: '', themeMessage: '' }
+  settings:  { bookingsPaused: false, pauseMessage: '', theme: '', themeMessage: '', themeMessageAnoNovo: '' }
 };
 
 const HOMER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="56" height="56">
@@ -3396,7 +3416,7 @@ async function saveBookingPause() {
 // straight away on the next visit, before Firestore answers.
 const THEMES = {
   natal:     { label:'🎄 Natal',     deco:'', fx:['❄','❅','❆'], color:'#FFFFFF' },
-  anonovo:   { label:'🥂 Ano Novo',  deco:'🥂', fx:'confetti', colors:['#E8C96A','#D8DCE6','#FFFFFF'] },
+  anonovo:   { label:'🥂 Ano Novo',  deco:'', fx:'confetti', colors:['#F5D77A','#E8C060','#FFF3C4','#D8DCE6','#FFFFFF'], count:[18, 28], sparkles:'✦' },
   carnaval:  { label:'🎭 Carnaval',  deco:'🎭', fx:'confetti', colors:['#B57BFF','#FF6FAE','#4FC3F7','#FFD54F','#6CCB5F'] },
   diadopai:  { label:'👨 Dia do Pai', deco:'👨', fx:['🥸'] },
   pascoa:    { label:'🐣 Páscoa',    deco:'🐣', fx:['🌸','🥚'] },
@@ -3414,6 +3434,9 @@ function applyTheme(key) {
   if (deco) deco.textContent = t ? THEMES[t].deco : '';
   renderThemeEffect(t);
   renderXmasLights();
+  // Ano Novo: em novembro/dezembro mostra o ano seguinte, em janeiro o atual
+  document.querySelectorAll('.ny-year').forEach(el => { el.textContent = newYearNumber(); });
+  applyThemeMessage(lastThemeMessages.natal, lastThemeMessages.anonovo);
 }
 
 // Luzinhas de Natal no topo: duas lâmpadas por cada curva do fio (60px)
@@ -3439,12 +3462,29 @@ function renderXmasLights() {
 }
 window.addEventListener('resize', () => { clearTimeout(window._lightsT); window._lightsT = setTimeout(renderXmasLights, 200); });
 
-// Mensagem de Boas Festas (ecrã de entrada e ecrã do cliente). Só se vê no
-// tema de Natal (CSS). Guardada no aparelho para aparecer logo ao abrir.
+// Mensagem das festas (ecrã de entrada e ecrã do cliente). Cada tema tem a
+// sua: Natal em settings.themeMessage, Ano Novo em settings.themeMessageAnoNovo.
+// Só se vê nesses dois temas (CSS). Guardadas no aparelho para aparecerem logo
+// ao abrir. {ano} é trocado pelo ano novo (em nov./dez., o ano seguinte).
 const DEFAULT_XMAS_MESSAGE = '🎄 A Barbearia Orlando deseja-lhe Boas Festas e um Feliz Ano Novo!';
-function applyThemeMessage(msg) {
-  const text = (msg || '').trim() || DEFAULT_XMAS_MESSAGE;
-  try { localStorage.setItem('bo_theme_msg', text); } catch(e) {}
+const DEFAULT_NY_MESSAGE = '🥂 A Barbearia Orlando deseja-lhe um Feliz {ano}! Obrigado por mais um ano connosco.';
+function newYearNumber() {
+  const now = new Date();
+  return now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear();
+}
+function defaultThemeMessage(theme) {
+  return theme === 'anonovo' ? DEFAULT_NY_MESSAGE : DEFAULT_XMAS_MESSAGE;
+}
+var lastThemeMessages = { natal: '', anonovo: '' };
+function applyThemeMessage(natalMsg, nyMsg) {
+  // Guarda só o que foi escrito no painel (vazio = texto por omissão do tema).
+  // Versões antigas guardavam o texto de Natal por omissão: conta como vazio.
+  natalMsg = (natalMsg || '').trim(); nyMsg = (nyMsg || '').trim();
+  if (natalMsg === DEFAULT_XMAS_MESSAGE) natalMsg = '';
+  lastThemeMessages = { natal: natalMsg, anonovo: nyMsg };
+  try { localStorage.setItem('bo_theme_msg', natalMsg); localStorage.setItem('bo_theme_msg_ny', nyMsg); } catch(e) {}
+  const theme = document.documentElement.dataset.theme === 'anonovo' ? 'anonovo' : 'natal';
+  const text = (lastThemeMessages[theme] || defaultThemeMessage(theme)).replace(/\{ano\}/gi, newYearNumber());
   document.querySelectorAll('.xmas-message').forEach(el => { el.textContent = text; });
 }
 
@@ -3455,7 +3495,7 @@ function renderThemeEffect(key) {
   const fx = document.createElement('div');
   fx.id = 'theme-fx';
   fx.setAttribute('aria-hidden', 'true');
-  const count = window.innerWidth < 600 ? 10 : 16;
+  const count = window.innerWidth < 600 ? (t.count ? t.count[0] : 10) : (t.count ? t.count[1] : 16);
   for (let i = 0; i < count; i++) {
     const el = document.createElement('span');
     if (t.fx === 'confetti') {
@@ -3473,6 +3513,17 @@ function renderThemeEffect(key) {
     el.style.setProperty('--spin', (Math.random() * 360 - 180) + 'deg');
     fx.appendChild(el);
   }
+  // Estrelinhas douradas a cair (Ano Novo)
+  if (t.sparkles) {
+    for (let i = 0; i < 10; i++) {
+      const el = document.createElement('span');
+      el.textContent = t.sparkles;
+      el.style.cssText = 'color:#FFE08A;opacity:.8;font-size:' + (8 + Math.random() * 10) + 'px;left:' + (Math.random() * 100) + '%;'
+        + 'animation-duration:' + (10 + Math.random() * 6) + 's;animation-delay:' + (-Math.random() * 15) + 's';
+      el.style.setProperty('--drift', (Math.random() * 60 - 30) + 'px');
+      fx.appendChild(el);
+    }
+  }
   document.body.appendChild(fx);
 }
 
@@ -3487,22 +3538,35 @@ function syncThemeUI() {
   const cur = THEMES[DB.settings.theme] ? DB.settings.theme : '';
   sel.value = cur;
   if (chip) chip.textContent = cur ? THEMES[cur].label : 'Sem tema';
+  if (document.activeElement !== document.getElementById('theme-message')) syncThemeMessageField();
+}
+// A caixa da mensagem mostra a mensagem do tema escolhido na lista
+// (só aparece para Natal e Ano Novo).
+function syncThemeMessageField() {
+  const theme = document.getElementById('theme-select')?.value || '';
+  const wrap = document.getElementById('theme-message-wrap');
   const msg = document.getElementById('theme-message');
-  if (msg && document.activeElement !== msg) {
-    msg.value = DB.settings.themeMessage || '';
-    msg.placeholder = DEFAULT_XMAS_MESSAGE;
-  }
+  if (!wrap || !msg) return;
+  const hasMsg = theme === 'natal' || theme === 'anonovo';
+  wrap.style.display = hasMsg ? 'block' : 'none';
+  if (!hasMsg) return;
+  document.getElementById('theme-message-label').textContent =
+    theme === 'anonovo' ? 'Mensagem de Ano Novo' : 'Mensagem de Boas Festas (Natal)';
+  msg.value = (theme === 'anonovo' ? DB.settings.themeMessageAnoNovo : DB.settings.themeMessage) || '';
+  msg.placeholder = defaultThemeMessage(theme).replace(/\{ano\}/gi, newYearNumber());
 }
 
 // Show the last theme straight away, before Firestore (or the Firebase SDK) loads
-try { applyTheme(localStorage.getItem('bo_theme') || ''); applyThemeMessage(localStorage.getItem('bo_theme_msg') || ''); } catch(e) {}
+try { applyThemeMessage(localStorage.getItem('bo_theme_msg') || '', localStorage.getItem('bo_theme_msg_ny') || ''); applyTheme(localStorage.getItem('bo_theme') || ''); } catch(e) {}
 
 async function saveTheme() {
   const theme = document.getElementById('theme-select').value;
-  const themeMessage = (document.getElementById('theme-message')?.value || '').trim();
-  DB.settings = { ...DB.settings, theme, themeMessage };
+  const text = (document.getElementById('theme-message')?.value || '').trim();
+  DB.settings = { ...DB.settings, theme };
+  if (theme === 'natal') DB.settings.themeMessage = text;
+  if (theme === 'anonovo') DB.settings.themeMessageAnoNovo = text;
+  applyThemeMessage(DB.settings.themeMessage, DB.settings.themeMessageAnoNovo);
   applyTheme(theme);
-  applyThemeMessage(themeMessage);
   try {
     await fsSet('settings', 'app', DB.settings);
   } catch(e) { console.warn('Erro ao guardar tema:', e); }
