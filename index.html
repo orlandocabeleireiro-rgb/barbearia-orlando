@@ -676,9 +676,9 @@
 
     onSnapshot(doc(db,'settings','app'), snap => {
       const data = snap.exists() ? snap.data() : {};
-      DB.settings = { bookingsPaused: !!data.bookingsPaused, pauseMessage: data.pauseMessage || '', theme: data.theme || '', themeMessage: data.themeMessage || '' };
+      DB.settings = { bookingsPaused: !!data.bookingsPaused, pauseMessage: data.pauseMessage || '', theme: data.theme || '', themeMessage: data.themeMessage || '', themeMessageAnoNovo: data.themeMessageAnoNovo || '' };
+      if (typeof applyThemeMessage==='function') applyThemeMessage(DB.settings.themeMessage, DB.settings.themeMessageAnoNovo);
       if (typeof applyTheme==='function') applyTheme(DB.settings.theme);
-      if (typeof applyThemeMessage==='function') applyThemeMessage(DB.settings.themeMessage);
       if (window.currentUser?.isAdmin) { if (typeof syncPauseUI==='function') syncPauseUI(); }
       else if (typeof applyBookingPauseUI==='function') applyBookingPauseUI();
     }, err => console.warn('Settings listener error:', err.code));
@@ -1279,9 +1279,12 @@
         <div style="font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:14px">
           Muda as cores, o enfeite no topo e o efeito a cair, para todos os clientes e para o painel. Fica ativo até escolheres outro ou "Sem tema".
         </div>
-        <select id="theme-select" style="width:100%;margin-bottom:14px;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--cream);padding:11px 14px;font-size:14px;font-family:'Inter',sans-serif"></select>
-        <label style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:6px">Mensagem das Festas (temas de Natal e Ano Novo)</label>
-        <textarea id="theme-message" rows="2" style="width:100%;margin-bottom:14px;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px;color:var(--cream);font-family:'Inter',sans-serif;font-size:13px"></textarea>
+        <select id="theme-select" onchange="syncThemeMessageField()" style="width:100%;margin-bottom:14px;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--cream);padding:11px 14px;font-size:14px;font-family:'Inter',sans-serif"></select>
+        <div id="theme-message-wrap" style="display:none">
+        <label id="theme-message-label" style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:6px">Mensagem</label>
+        <textarea id="theme-message" rows="2" style="width:100%;margin-bottom:6px;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px;color:var(--cream);font-family:'Inter',sans-serif;font-size:13px"></textarea>
+        <div style="font-size:11px;color:var(--muted);line-height:1.5;margin-bottom:14px">Deixe vazio para usar o texto que aparece em cinzento. Escreva {ano} para o ano aparecer sozinho (ex.: "Feliz {ano}!").</div>
+        </div>
         <button class="btn-sm btn-add" onclick="saveTheme()">Guardar</button>
       </div>
     </div>
@@ -2112,7 +2115,7 @@ const DB = {
   closures:  [],
   extraHours: [],
   busySlots: [],
-  settings:  { bookingsPaused: false, pauseMessage: '', theme: '', themeMessage: '' }
+  settings:  { bookingsPaused: false, pauseMessage: '', theme: '', themeMessage: '', themeMessageAnoNovo: '' }
 };
 
 const HOMER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="56" height="56">
@@ -3432,10 +3435,8 @@ function applyTheme(key) {
   renderThemeEffect(t);
   renderXmasLights();
   // Ano Novo: em novembro/dezembro mostra o ano seguinte, em janeiro o atual
-  const now = new Date();
-  const nyYear = now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear();
-  document.querySelectorAll('.ny-year').forEach(el => { el.textContent = nyYear; });
-  applyThemeMessage(lastThemeMessage);
+  document.querySelectorAll('.ny-year').forEach(el => { el.textContent = newYearNumber(); });
+  applyThemeMessage(lastThemeMessages.natal, lastThemeMessages.anonovo);
 }
 
 // Luzinhas de Natal no topo: duas lâmpadas por cada curva do fio (60px)
@@ -3461,23 +3462,29 @@ function renderXmasLights() {
 }
 window.addEventListener('resize', () => { clearTimeout(window._lightsT); window._lightsT = setTimeout(renderXmasLights, 200); });
 
-// Mensagem de Boas Festas (ecrã de entrada e ecrã do cliente). Só se vê no
-// tema de Natal (CSS). Guardada no aparelho para aparecer logo ao abrir.
+// Mensagem das festas (ecrã de entrada e ecrã do cliente). Cada tema tem a
+// sua: Natal em settings.themeMessage, Ano Novo em settings.themeMessageAnoNovo.
+// Só se vê nesses dois temas (CSS). Guardadas no aparelho para aparecerem logo
+// ao abrir. {ano} é trocado pelo ano novo (em nov./dez., o ano seguinte).
 const DEFAULT_XMAS_MESSAGE = '🎄 A Barbearia Orlando deseja-lhe Boas Festas e um Feliz Ano Novo!';
-function defaultThemeMessage() {
-  if (document.documentElement.dataset.theme !== 'anonovo') return DEFAULT_XMAS_MESSAGE;
+const DEFAULT_NY_MESSAGE = '🥂 A Barbearia Orlando deseja-lhe um Feliz {ano}! Obrigado por mais um ano connosco.';
+function newYearNumber() {
   const now = new Date();
-  const y = now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear();
-  return '🥂 A Barbearia Orlando deseja-lhe um Feliz ' + y + '! Obrigado por mais um ano connosco.';
+  return now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear();
 }
-var lastThemeMessage = '';
-function applyThemeMessage(msg) {
-  // Guarda só a mensagem escrita no painel (vazia = texto por omissão do tema).
+function defaultThemeMessage(theme) {
+  return theme === 'anonovo' ? DEFAULT_NY_MESSAGE : DEFAULT_XMAS_MESSAGE;
+}
+var lastThemeMessages = { natal: '', anonovo: '' };
+function applyThemeMessage(natalMsg, nyMsg) {
+  // Guarda só o que foi escrito no painel (vazio = texto por omissão do tema).
   // Versões antigas guardavam o texto de Natal por omissão: conta como vazio.
-  if ((msg || '').trim() === DEFAULT_XMAS_MESSAGE) msg = '';
-  lastThemeMessage = msg || '';
-  const text = (msg || '').trim() || defaultThemeMessage();
-  try { localStorage.setItem('bo_theme_msg', lastThemeMessage); } catch(e) {}
+  natalMsg = (natalMsg || '').trim(); nyMsg = (nyMsg || '').trim();
+  if (natalMsg === DEFAULT_XMAS_MESSAGE) natalMsg = '';
+  lastThemeMessages = { natal: natalMsg, anonovo: nyMsg };
+  try { localStorage.setItem('bo_theme_msg', natalMsg); localStorage.setItem('bo_theme_msg_ny', nyMsg); } catch(e) {}
+  const theme = document.documentElement.dataset.theme === 'anonovo' ? 'anonovo' : 'natal';
+  const text = (lastThemeMessages[theme] || defaultThemeMessage(theme)).replace(/\{ano\}/gi, newYearNumber());
   document.querySelectorAll('.xmas-message').forEach(el => { el.textContent = text; });
 }
 
@@ -3531,22 +3538,35 @@ function syncThemeUI() {
   const cur = THEMES[DB.settings.theme] ? DB.settings.theme : '';
   sel.value = cur;
   if (chip) chip.textContent = cur ? THEMES[cur].label : 'Sem tema';
+  if (document.activeElement !== document.getElementById('theme-message')) syncThemeMessageField();
+}
+// A caixa da mensagem mostra a mensagem do tema escolhido na lista
+// (só aparece para Natal e Ano Novo).
+function syncThemeMessageField() {
+  const theme = document.getElementById('theme-select')?.value || '';
+  const wrap = document.getElementById('theme-message-wrap');
   const msg = document.getElementById('theme-message');
-  if (msg && document.activeElement !== msg) {
-    msg.value = DB.settings.themeMessage || '';
-    msg.placeholder = defaultThemeMessage();
-  }
+  if (!wrap || !msg) return;
+  const hasMsg = theme === 'natal' || theme === 'anonovo';
+  wrap.style.display = hasMsg ? 'block' : 'none';
+  if (!hasMsg) return;
+  document.getElementById('theme-message-label').textContent =
+    theme === 'anonovo' ? 'Mensagem de Ano Novo' : 'Mensagem de Boas Festas (Natal)';
+  msg.value = (theme === 'anonovo' ? DB.settings.themeMessageAnoNovo : DB.settings.themeMessage) || '';
+  msg.placeholder = defaultThemeMessage(theme).replace(/\{ano\}/gi, newYearNumber());
 }
 
 // Show the last theme straight away, before Firestore (or the Firebase SDK) loads
-try { applyTheme(localStorage.getItem('bo_theme') || ''); applyThemeMessage(localStorage.getItem('bo_theme_msg') || ''); } catch(e) {}
+try { applyThemeMessage(localStorage.getItem('bo_theme_msg') || '', localStorage.getItem('bo_theme_msg_ny') || ''); applyTheme(localStorage.getItem('bo_theme') || ''); } catch(e) {}
 
 async function saveTheme() {
   const theme = document.getElementById('theme-select').value;
-  const themeMessage = (document.getElementById('theme-message')?.value || '').trim();
-  DB.settings = { ...DB.settings, theme, themeMessage };
+  const text = (document.getElementById('theme-message')?.value || '').trim();
+  DB.settings = { ...DB.settings, theme };
+  if (theme === 'natal') DB.settings.themeMessage = text;
+  if (theme === 'anonovo') DB.settings.themeMessageAnoNovo = text;
+  applyThemeMessage(DB.settings.themeMessage, DB.settings.themeMessageAnoNovo);
   applyTheme(theme);
-  applyThemeMessage(themeMessage);
   try {
     await fsSet('settings', 'app', DB.settings);
   } catch(e) { console.warn('Erro ao guardar tema:', e); }
